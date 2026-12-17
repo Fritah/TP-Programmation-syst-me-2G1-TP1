@@ -1,41 +1,140 @@
 # TP-Programmation-syst-me-2G1-TP1
+Projet enseash
 
-Q1. L'objectif de cette question est d'afficher 2 lignes d'accueil dans le terminal sans utilisation du printf. On va utiliser l'appel système "write"
+Ce projet implémente un shell Unix minimal nommé enseash, développé progressivement à travers plusieurs questions.
+Chaque étape introduit des notions fondamentales de programmation système, comme les entrées/sorties bas niveau, la création de processus et la gestion de la terminaison des processus.
 
-La 1er bibliothèque importée _unistd.h_ permet d'uitliser les appels systèmes write, read, fork notamment. Pour pouvoir écrire dans le terminal, c'est fileno qui permet de faire ça.
+Question 1 — Message d'accueil et affichage du prompt
+Objectif :
 
+Au démarrage, le shell doit :
 
-Q.2 Dans le code, la fonction _die_ permet de vérifier quand il y a des erreurs qui sont faites lors des appels systèmes. Elles regroupe 2 choses qui sont faites dans cette situation: arrêter le programme quand il y a une erreur donc avec 1, mais également elle affiche le contexte dans lequel l'erreur est faite. 
-Si _write_ renvoie -1 alors l'écriture a échoué et on appelle alors _die("write")_
+afficher un message d'accueil,
+indiquer comment quitter le shell,
+puis afficher un prompt invitant l'utilisateur à saisir des commandes.
+Principe de mise en œuvre :
 
-Pour connaitre le nombre d'erreur de lecture, on regarde la valeur de nb_read et si ça vaut -1 alors on arrête tout et si c'est 0 alors rien n'a été lu
+Cette question porte sur la gestion basique des sorties à l'aide d'appels système bas niveau.
 
-A partir de la fonction _execute_command_  on copie le pid  mais cela échoue comme le montre la ligne _if (pid == -1)_
-La ligne _perror + _exit(EXIT_FAILURE)_ est atteinte seulement si _exelcp_ a échoué. Dans ce cas le fils affiche l'erreur et meurt. 
+La sortie est écrite directement sur STDOUT avec write().
+Aucune fonction d'E/S de plus haut niveau, comme printf, n'est utilisée.
+Aucune saisie utilisateur n'est traitée à ce stade.
+Résultat
 
-wait(NULL) est exécuté par le père et indique que le shell est bloqué jusqu'à ce que le fils soit mort.
+Sortie du shell
 
-Utilisation de google(copilot) pour le code 
-Q.3 Le but dans cette question est d'ajouter 2 fonctions. La 1er va permettre de reconnaitre le exit et la 2e va permettre de dire au revoir et de sortir du programme.
+Question 2 — Lecture et exécution de commandes simples
+Q2a — Lecture de la saisie utilisateur
 
-_strncmp(a, b, n)_ compare deux chaînes caractère par caractère, au plus n caractères, et
-renvoie 0 si elles sont identiques. La fonction renvoie donc 1 (vrai) quand la commande
-est exit, 0 (faux) sinon 
+Le shell attend la saisie de l'utilisateur avec l'appel système :
 
-Cette comparaison s'arrête dès la 1er différence qu'il rencontre entre les 2 chaines.
+read(STDIN_FILENO, buffer, size);
 
-Q.4 Le but ici va être de récupérer la façon a fini et pour cela le main garde cette information et on y a accès ensuite  grâce au prompt. On va construire un prompt un peu plus élaboré.
- Si status == no_status (avant la toute première commande), on affiche seulement
-enseash % 
-Sinon on affiche enseash + [exit: ou [sign: + le nombre + ] + % .
+Points clés :
 
+La saisie est lue sur l'entrée standard (STDIN) avec l'appel système read().
+Le nombre d'octets lus est conservé, puis vérifié pour détecter les cas particuliers (par exemple EOF).
+Le caractère de retour à la ligne (\n), produit par l'appui sur Entrée, est supprimé.
+Le contenu du buffer devient une chaîne C valide grâce à l'ajout du caractère de fin de chaîne (\0).
+À ce stade, seules les commandes simples sans arguments sont prises en charge.
 
- execute_command renvoie le statut du fils. Il y a 2 différences avec la question 3 dans cette partie. wait(NULL) devient wait(&status), c'est à dire que l' on donne l'adresse de la variable status, et wait.
+Q2b — Exécution d'une commande
 
- La fonction devient static int et finit par return status; : le main récupère l'enveloppe.
-écrit dedans comment le fils s'est terminé.
+Pour exécuter une commande, le shell s'appuie sur les mécanismes de création et d'exécution de processus fournis par les systèmes Unix.
+
+Le déroulement de l'exécution est le suivant :
+
+fork() crée un processus fils.
+Le processus fils remplace son code par la commande demandée grâce à execlp().
+Le processus père attend la fin du fils avec wait().
+
+Cette séparation garantit que :
+
+le shell lui-même continue de tourner,
+la commande exécutée tourne de manière indépendante dans le processus fils.
+Q2c — Boucle de commandes
+
+La logique d'exécution du shell se trouve dans une boucle infinie (while(1)) :
+
+Le prompt s'affiche au début de chaque itération.
+La saisie de l'utilisateur est lue et traitée à chaque itération.
+Chaque commande s'exécute indépendamment dans un processus fils.
+Une fois la commande exécutée, le shell revient au prompt et attend une nouvelle saisie.
+
+Le shell peut ainsi traiter des commandes en continu jusqu'à ce qu'on le termine explicitement.
+
+Question 3 — Gestion de exit et de Ctrl+D
+Objectif :
+
+Le shell doit se terminer proprement dans deux cas :
+
+quand l'utilisateur saisit la commande exit,
+quand read() renvoie 0, ce qui signale une fin de fichier (Ctrl+D).
+
+Dans les deux cas, le shell affiche un message de fin avant de quitter.
 
 Utilisation de google(copilot) pour le code
+
+Question 4 — Affichage du statut de terminaison de la commande
+
+Objectif :
+Après l'exécution d'une commande, le shell met à jour son prompt pour indiquer comment s'est terminée la commande précédente.
+
+Analyse de la terminaison :
+Quand une commande se termine, le processus père récupère son statut de terminaison avec l'appel système :
+
+wait(status)   //ligne du programme qui assure cela
+
+Avec Linux, il existe 2 cas de terminaison
+
+- Terminaison normale (la commande se termine par return ou exit()) :
+Chaque commande renvoie un code de sortie à la fin de son exécution :
+
+Un code de sortie égal à 0 signifie que la commande s'est exécutée avec succès.
+Un code de sortie différent de 0 signifie qu'une erreur s'est produite pendant l'exécution.
+
+Par exemple :
+La commande true réussit toujours et renvoie donc le code de sortie 0.
+La commande false échoue toujours et renvoie donc le code de sortie 1.
+Si une commande n'existe pas ou ne peut pas être exécutée, elle renvoie aussi un code de sortie non nul.
+
+Sortie du shell
+
+Ce comportement permet au shell d'indiquer si la dernière commande a réussi ou échoué.
+
+- Terminaison par un signal : le shell détecte et signale une commande qui se termine anormalement, c'est-à-dire interrompue par un signal (par exemple une erreur de segmentation ou un kill).
+
+Pour tester ce comportement, on lance depuis le shell un programme dédié, test_signal_q4.
+
+Ce programme :
+
+récupère son propre identifiant de processus avec getpid(),
+entre dans une boucle infinie,
+affiche régulièrement son PID pour montrer qu'il est en cours d'exécution,
+ne peut être arrêté que par un signal venant de l'extérieur.
+
+Tant qu'aucun signal n'est envoyé, le programme s'exécute normalement.
+
+On utilise deux terminaux :
+
+Sortie du shell
+On lance le programme test_signal_q4 depuis enseash.
+Le shell montre que le processus est en cours d'exécution et affiche son PID en boucle.
+
+On termine le processus manuellement avec la commande :  la ligne qui permet d'exécuter cette commande est 
+kill -9 <pid>     avec <pid> correspond au PID affiché par le programme en cours d'exécution.
+Une fois le signal reçu :
+
+le programme s'arrête immédiatement,
+le contrôle revient au shell,
+le prompt est mis à jour pour indiquer une terminaison par signal.
+
+Le shell affiche :
+         enseash [sign:9] %
+
+le processus ne s'est pas terminé normalement,
+il a été interrompu par le signal numéro 9 (SIGKILL).
+
 
 
 
